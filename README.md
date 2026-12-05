@@ -17,7 +17,7 @@ progress in the composer dock.
   of the `servers` map.
 - **Live discovery.** Models come from `/v1/models`; loaded context, output cap,
   and modalities come from `/props`; reasoning levels come from the server's
-  own `/apply-template` list.
+  `/props` list when present, else its `/apply-template` error probe.
 - **Dock pill and dialog.** Prompt progress with ETA, current prompt/decode
   tok/s, per-slot context and KV use, cache hit rate, and the raw server
   metrics.

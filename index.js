@@ -973,7 +973,7 @@ const effortCatalog = new Map()
  */
 function parseEffortOffer(text) {
   const source = String(text)
-  const strong = /supported\s+(?:types|values)(?:\s+are)?\s*:?\s*([^."\\\n]+)/i.exec(source)
+  const strong = /supported\s+(?:types|values|efforts|levels)(?:\s+are)?\s*:?\s*([^."\\\n]+)/i.exec(source)
   const weak = strong === null ? /should\s+be\s*:?\s*([^."\\\n]+)/i.exec(source) : null
   const match = strong ?? weak
   if (match === null) return null
@@ -2164,18 +2164,36 @@ async function catalogFor(origin, auth = {}) {
   // A template that accepts reasoning_effort but does not enumerate values gets
   // the standard fallback; an explicit probe failure keeps the last known list.
   if (caps !== null) {
-    const readsEffort = caps?.chat_template_caps?.supports_reasoning_effort === true
+    const chatCaps = caps?.chat_template_caps
+    const readsEffort = chatCaps?.supports_reasoning_effort === true
     if (readsEffort) {
-      const found = await probeEfforts(origin, auth)
-      if (found !== null) {
-        effortCatalog.set(origin, {
-          mode: 'server',
-          levels: found.levels,
-          defaultLevel: found.defaultLevel,
-          offValue: found.offValue,
-        })
-      } else if (!effortCatalog.has(origin)) {
-        effortCatalog.set(origin, standardEffortCatalog())
+      // Newer servers enumerate the accepted levels in /props; that structured
+      // list is authoritative, so prefer it over the /apply-template probe.
+      const declared = Array.isArray(chatCaps?.reasoning_effort_levels) ? chatCaps.reasoning_effort_levels : []
+      const levels = new Set()
+      let offValue = 'none'
+      for (const raw of declared) {
+        if (typeof raw !== 'string') continue
+        const token = raw.trim().toLowerCase()
+        if (!/^[a-z][a-z0-9_-]*$/.test(token)) continue
+        if (OFF_ALIASES.has(token)) offValue = token
+        else levels.add(token)
+      }
+      if (levels.size > 0) {
+        levels.add('none')
+        effortCatalog.set(origin, { mode: 'server', levels, defaultLevel: null, offValue })
+      } else {
+        const found = await probeEfforts(origin, auth)
+        if (found !== null) {
+          effortCatalog.set(origin, {
+            mode: 'server',
+            levels: found.levels,
+            defaultLevel: found.defaultLevel,
+            offValue: found.offValue,
+          })
+        } else if (!effortCatalog.has(origin)) {
+          effortCatalog.set(origin, standardEffortCatalog())
+        }
       }
     } else {
       const template = typeof caps?.chat_template === 'string' ? caps.chat_template : ''
